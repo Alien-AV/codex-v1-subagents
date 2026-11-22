@@ -97,8 +97,9 @@ launcher environment and log output; it does not write environment secrets to di
 The activation helper is compiled in memory by PowerShell; no extra SDK is needed.
 It pauses new renderer targets and rewrites the subagent route and composer in
 memory before Chromium evaluates them. On numbered bundles it intercepts only
-the identified conversation-page and lazy subagent chunks, checking the code
-inside each before applying changes.
+the identified conversation-page, summary-view, and lazy subagent chunks,
+checking the code inside each before applying changes. Split bundles are ready
+only after both the main route and a composer have been rewritten.
 Existing renderers are reloaded once through the same interceptor.
 
 For the backend, the launcher copies Codex's current full model catalog to a
@@ -142,9 +143,9 @@ Codex window): `& '.\test\package-launch.ps1'`.
 
 ## Compatibility
 
-- UI hooks verified against the installed OpenAI.Codex `26.1111.2228.0` renderer.
+- UI hooks verified against the installed OpenAI.Codex `26.1117.4957.0` renderer.
 - UI hooks also verified on `26.825.6671.0`, `26.901.4073.0`,
-  `26.901.5003.0`, `26.901.6511.0`, `26.903.8094.0`, `26.924.2738.0`, `26.928.2636.0`, `26.1027.3384.0`, `26.1029.7803.0`, `26.1103.3517.0`, and `26.1106.6628.0`.
+  `26.901.5003.0`, `26.901.6511.0`, `26.903.8094.0`, `26.924.2738.0`, `26.928.2636.0`, `26.1027.3384.0`, `26.1029.7803.0`, `26.1103.3517.0`, `26.1106.6628.0`, and `26.1111.2228.0`.
 
 The launcher discovers hash-named renderer chunks and checks the exact UI
 structure it changes. Harmless package and chunk-hash updates therefore work

@@ -20,6 +20,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1103.3517.0',
   '26.1106.6628.0',
   '26.1111.2228.0',
+  '26.1117.4957.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -177,10 +178,13 @@ function patchForUrl(url) {
   return Object.entries(PATCHES).find(([, patch]) => patch.fileNamePattern.test(fileName));
 }
 
-// Rspack emits both hooks in the conversation page, plus the same composer
-// module in a second lazy entry. Only the page establishes patch readiness.
+// Known Rspack entries can share a composer module. Readiness requires the main
+// conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '933709': ['legacyThreadRoute'],
+  '42601': ['interactiveSubagent'],
+  '728869': ['summaryThreadRoute', 'interactiveSubagent'],
   '669098': ['legacyThreadRoute', 'interactiveSubagent'],
   '625050': ['legacyThreadRoute', 'interactiveSubagent'],
   '596785': ['legacyThreadRoute', 'interactiveSubagent'],
@@ -197,11 +201,25 @@ const rspackRoute = {
   replacement: groups => groups.open,
 };
 
+const summaryRoute = {
+  displayName: 'summary-view subagent full-tab route',
+  sourcePattern: new RegExp(
+    '(?<agent>' + IDENTIFIER + ')\\.canInteract\\?(?<open>\\(0,' + IDENTIFIER
+    + '\\.openLocalConversationBackgroundAgent\\)\\((?<tabs>' + IDENTIFIER
+    + '),\\{backgroundAgent:\\k<agent>,hostId:(?<host>' + IDENTIFIER + ')\\}\\))'
+    + ':\\(0,' + IDENTIFIER + '\\.openLocalConversationSubagentsPanel\\)\\(\\k<tabs>,\\{hostId:\\k<host>,parentConversationId:'
+    + IDENTIFIER + ',selectedConversationId:\\k<agent>\\.conversationId,selectedDisplayName:\\k<agent>\\.displayName\\}\\)', 'g'),
+  replacement: groups => groups.open,
+};
+
 function planForUrl(url) {
   if (url.startsWith(asyncAssetRoot)) {
     const id = /^(\d+)\.[a-f\d]{10}\.js$/.exec(url.slice(asyncAssetRoot.length))?.[1];
     const names = numberedChunks[id];
-    if (names) return { names, strict: true, mirror: id === '27319' };
+    if (names) return {
+      names, strict: true, mirror: id === '27319',
+      copyId: id === '42601' || id === '728869' ? id : undefined,
+    };
   }
   const match = patchForUrl(url);
   return match && { names: [match[0]], strict: false, mirror: false };
@@ -210,13 +228,34 @@ function planForUrl(url) {
 function rewriteResponse(source, plan) {
   const original = source;
   for (const name of plan.names) {
-    const rule = plan.strict && name === 'legacyThreadRoute' ? rspackRoute : PATCHES[name];
+    const rule = name === 'summaryThreadRoute' ? summaryRoute
+      : plan.strict && name === 'legacyThreadRoute' ? rspackRoute : PATCHES[name];
     const result = applyPatch(source, rule);
     if (plan.strict && !result.changed)
       throw new Error('Numbered renderer chunk: expected one ' + name + ' match, got 0');
     source = result.source;
   }
   return { source, changed: source !== original };
+}
+
+function recordPatchedResponse(session, url, plan, { validateOnly = false } = {}) {
+  for (const name of plan.names) {
+    const slot = plan.copyId ? plan.copyId + ':' + name : plan.mirror ? 'mirror:' + name : name;
+    const previousUrl = session.patchUrls.get(slot);
+    if (previousUrl && previousUrl !== url)
+      throw new Error(name + ': unexpected duplicate hook in ' + previousUrl + ' and ' + url);
+    // Only explicitly identified copies may coexist.
+    for (const [otherSlot] of session.patchUrls) {
+      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
+        throw new Error(name + ': unexpected mixture of renderer layouts');
+    }
+  }
+  if (validateOnly) return;
+  for (const name of plan.names) {
+    const slot = plan.copyId ? plan.copyId + ':' + name : plan.mirror ? 'mirror:' + name : name;
+    session.patchUrls.set(slot, url);
+    if (!plan.mirror && Object.hasOwn(PATCHES, name)) session.patches.add(name);
+  }
 }
 
 async function main({ executable, logPath = path.join(__dirname, 'runtime-patch.log'), codexCli, signal, writeLog = line => process.stdout.write(line) }) {
@@ -351,12 +390,15 @@ async function main({ executable, logPath = path.join(__dirname, 'runtime-patch.
 
     try {
       for (const name of plan.names)
-        candidateCounts.set(name, candidateCounts.get(name) + 1);
+        candidateCounts.set(name, (candidateCounts.get(name) || 0) + 1);
       const response = await cdp.send('Fetch.getResponseBody', { requestId: message.params.requestId }, message.sessionId);
       const source = response.base64Encoded
         ? Buffer.from(response.body, 'base64').toString('utf8')
         : response.body;
       const replacement = rewriteResponse(source, plan);
+      const session = sessions.get(message.sessionId);
+      if (replacement.changed && session)
+        recordPatchedResponse(session, url, plan, { validateOnly: true });
       const responseHeaders = (message.params.responseHeaders || []).filter(header => {
         const name = header.name.toLowerCase();
         return name !== 'content-length' && name !== 'content-encoding';
@@ -376,17 +418,9 @@ async function main({ executable, logPath = path.join(__dirname, 'runtime-patch.
         return;
       }
 
-      const session = sessions.get(message.sessionId);
       if (!session)
         return;
-      for (const name of plan.names) {
-        const slot = plan.mirror ? 'mirror:' + name : name;
-        const previousUrl = session.patchUrls.get(slot);
-        if (previousUrl && previousUrl !== url)
-          throw new Error(name + ': unexpected duplicate hook in ' + previousUrl + ' and ' + url);
-        session.patchUrls.set(slot, url);
-        if (!plan.mirror) session.patches.add(name);
-      }
+      recordPatchedResponse(session, url, plan);
       log(url + ': ' + plan.names.join(', ') + ' rewritten in target ' + session.targetId);
       if (!primaryPatched && session.patches.size === Object.keys(PATCHES).length) {
         primaryPatched = true;
@@ -559,4 +593,5 @@ module.exports = {
   patchForUrl,
   planForUrl,
   rewriteResponse,
+  recordPatchedResponse,
 };

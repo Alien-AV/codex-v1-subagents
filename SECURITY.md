@@ -15,6 +15,8 @@ The patch is fail-closed:
 - it requires one exact structural source signature for each change;
 - it skips hash-matched chunks that do not contain a target signature;
 - it rejects duplicate signatures instead of choosing one;
+- explicitly identified copies of the composer module are patched separately;
+  unrecognized duplicates and mixed renderer layouts still fail closed;
 - it terminates the patched launch if interception or rewriting fails;
 - it never writes to the installed Codex package or `app.asar`.
 

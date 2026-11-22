@@ -23,7 +23,57 @@ const {
   patchForUrl,
   planForUrl,
   rewriteResponse,
+  recordPatchedResponse,
 } = require('./runtime-patch.cjs');
+
+test('26.1117 summary route and composer are patched atomically without losing the null guard', () => {
+  const plan = planForUrl('app://-/assets/async/728869.ecb810e6fa.js');
+  const route = 'return t!=null&&(e.canInteract?(0,h.openLocalConversationBackgroundAgent)(t,{backgroundAgent:e,hostId:f}):(0,p.openLocalConversationSubagentsPanel)(t,{hostId:f,parentConversationId:g,selectedConversationId:e.conversationId,selectedDisplayName:e.displayName}))';
+  const composer = 'return {props:{canInteract:n.canInteract,conversationId:n.conversationId}}';
+  const source = 'return {route(e,t){' + route + '},composer(n){' + composer + '}}';
+  const output = rewriteResponse(source, plan);
+  const calls = [];
+  const api = new Function('h','p','f','g', output.source)(
+    {openLocalConversationBackgroundAgent: (...args) => calls.push(args)},
+    {openLocalConversationSubagentsPanel: () => assert.fail('read-only panel opened')}, 'host', 'parent');
+  for (const canInteract of [true, false]) {
+    const agent = {conversationId:'child', canInteract};
+    api.route(agent, 'tabs');
+    assert.deepEqual(calls.at(-1), ['tabs', {backgroundAgent:agent, hostId:'host'}]);
+    assert.equal(api.composer(agent).props.canInteract, true);
+  }
+  api.route(null, null);
+  assert.equal(calls.length, 2);
+  for (const bad of [route, composer, source.replace('backgroundAgent:e', 'backgroundAgent:other'),
+    source.replace('parentConversationId:g', 'unknown:g'), source.replace('hostId:f,parent', 'hostId:other,parent')])
+    assert.throws(() => rewriteResponse(bad, plan), /got 0/);
+  assert.throws(() => rewriteResponse(source + composer, plan), /got 2/);
+});
+
+test('split chunks require the main route and accept only the two known composer copies', () => {
+  const primary = 'app://-/assets/async/933709.8f58879da2.js';
+  const composer = 'app://-/assets/async/42601.25a9d1e0cf.js';
+  const summary = 'app://-/assets/async/728869.ecb810e6fa.js';
+  for (const order of [[primary,composer,summary], [summary,composer,primary], [composer,primary,summary], [primary,summary,composer]]) {
+    const session = {patches:new Set(), patchUrls:new Map()};
+    for (const url of order) {
+      recordPatchedResponse(session,url,planForUrl(url));
+      assert.equal(session.patches.has('summaryThreadRoute'), false);
+    }
+    assert.equal(session.patches.size, 2);
+    assert.throws(() => recordPatchedResponse(session,composer.replace('25a9d1e0cf','0000000000'),planForUrl(composer)), /unexpected duplicate/);
+    const old = 'app://-/assets/async/669098.ac02d6f910.js';
+    assert.throws(() => recordPatchedResponse(session,old,planForUrl(old)), /unexpected/);
+  }
+  const session = {patches:new Set(), patchUrls:new Map()};
+  recordPatchedResponse(session,summary,planForUrl(summary), {validateOnly:true});
+  assert.equal(session.patches.size, 0, 'readiness must wait for Fetch.fulfillRequest');
+  assert.equal(session.patchUrls.size, 0);
+  recordPatchedResponse(session,summary,planForUrl(summary));
+  assert.deepEqual([...session.patches], ['interactiveSubagent']);
+  recordPatchedResponse(session,primary,planForUrl(primary));
+  assert.equal(session.patches.size, 2);
+});
 
 for (const chunk of ['953502.b1de81879b.js', '596785.3d36633ada.js', '625050.ae2e2342b3.js', '669098.ac02d6f910.js'])
 test(`${chunk} patches both hooks in the primary chunk and only the composer in its lazy copy`, () => {
