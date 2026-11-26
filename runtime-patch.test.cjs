@@ -50,8 +50,9 @@ test('26.1117 summary route and composer are patched atomically without losing t
   assert.throws(() => rewriteResponse(source + composer, plan), /got 2/);
 });
 
-test('split chunks require the main route and accept only the two known composer copies', () => {
-  const primary = 'app://-/assets/async/933709.8f58879da2.js';
+for (const chunk of ['933709.8f58879da2.js', '808229.99ba78abf5.js'])
+test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
+  const primary = 'app://-/assets/async/' + chunk;
   const composer = 'app://-/assets/async/42601.25a9d1e0cf.js';
   const summary = 'app://-/assets/async/728869.ecb810e6fa.js';
   for (const order of [[primary,composer,summary], [summary,composer,primary], [composer,primary,summary], [primary,summary,composer]]) {

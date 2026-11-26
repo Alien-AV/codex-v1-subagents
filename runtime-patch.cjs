@@ -21,6 +21,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1106.6628.0',
   '26.1111.2228.0',
   '26.1117.4957.0',
+  '26.1120.6357.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -182,6 +183,7 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '808229': ['legacyThreadRoute'],
   '933709': ['legacyThreadRoute'],
   '42601': ['interactiveSubagent'],
   '728869': ['summaryThreadRoute', 'interactiveSubagent'],
