@@ -26,8 +26,9 @@ const {
   recordPatchedResponse,
 } = require('./runtime-patch.cjs');
 
-test('26.1117 summary route and composer are patched atomically without losing the null guard', () => {
-  const plan = planForUrl('app://-/assets/async/728869.ecb810e6fa.js');
+for (const chunk of ['728869.ecb810e6fa.js', '898327.ac6199d03c.js'])
+test(`${chunk}: summary route and composer are patched atomically without losing the null guard`, () => {
+  const plan = planForUrl('app://-/assets/async/' + chunk);
   const route = 'return t!=null&&(e.canInteract?(0,h.openLocalConversationBackgroundAgent)(t,{backgroundAgent:e,hostId:f}):(0,p.openLocalConversationSubagentsPanel)(t,{hostId:f,parentConversationId:g,selectedConversationId:e.conversationId,selectedDisplayName:e.displayName}))';
   const composer = 'return {props:{canInteract:n.canInteract,conversationId:n.conversationId}}';
   const source = 'return {route(e,t){' + route + '},composer(n){' + composer + '}}';
@@ -50,11 +51,15 @@ test('26.1117 summary route and composer are patched atomically without losing t
   assert.throws(() => rewriteResponse(source + composer, plan), /got 2/);
 });
 
-for (const chunk of ['933709.8f58879da2.js', '808229.99ba78abf5.js'])
+for (const [chunk, summaryChunk] of [
+  ['933709.8f58879da2.js', '728869.ecb810e6fa.js'],
+  ['808229.99ba78abf5.js', '728869.ecb810e6fa.js'],
+  ['548889.fb0b8513ff.js', '898327.ac6199d03c.js'],
+])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;
   const composer = 'app://-/assets/async/42601.25a9d1e0cf.js';
-  const summary = 'app://-/assets/async/728869.ecb810e6fa.js';
+  const summary = 'app://-/assets/async/' + summaryChunk;
   for (const order of [[primary,composer,summary], [summary,composer,primary], [composer,primary,summary], [primary,summary,composer]]) {
     const session = {patches:new Set(), patchUrls:new Map()};
     for (const url of order) {

@@ -22,6 +22,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1111.2228.0',
   '26.1117.4957.0',
   '26.1120.6357.0',
+  '26.1123.13983.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -183,6 +184,8 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '548889': ['legacyThreadRoute'],
+  '898327': ['summaryThreadRoute', 'interactiveSubagent'],
   '808229': ['legacyThreadRoute'],
   '933709': ['legacyThreadRoute'],
   '42601': ['interactiveSubagent'],
@@ -220,7 +223,7 @@ function planForUrl(url) {
     const names = numberedChunks[id];
     if (names) return {
       names, strict: true, mirror: id === '27319',
-      copyId: id === '42601' || id === '728869' ? id : undefined,
+      copyId: id === '42601' || id === '728869' || id === '898327' ? id : undefined,
     };
   }
   const match = patchForUrl(url);
@@ -248,7 +251,7 @@ function recordPatchedResponse(session, url, plan, { validateOnly = false } = {}
       throw new Error(name + ': unexpected duplicate hook in ' + previousUrl + ' and ' + url);
     // Only explicitly identified copies may coexist.
     for (const [otherSlot] of session.patchUrls) {
-      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
+      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869|898327):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
         throw new Error(name + ': unexpected mixture of renderer layouts');
     }
   }
