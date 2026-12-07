@@ -24,9 +24,26 @@ const {
   planForUrl,
   rewriteResponse,
   recordPatchedResponse,
+  interceptionPatterns,
 } = require('./runtime-patch.cjs');
 
-for (const chunk of ['728869.ecb810e6fa.js', '898327.ac6199d03c.js'])
+test('26.1201 ignores reused old chunk IDs in both interception and patch selection', () => {
+  const root = 'app://-/assets/async/';
+  const reused = root + '596785.5dae3a40a5.js';
+  for (const version of ['26.1201.5006.0', '26.1202.1.0']) {
+    assert.equal(planForUrl(reused, version), undefined);
+    const patterns = interceptionPatterns(version).map(pattern => pattern.urlPattern);
+    assert.deepEqual(patterns.filter(pattern => /^app:\/\/-\/assets\/async\/\d/.test(pattern)).sort(),
+      ['410790', '42601', '436644'].map(id => root + id + '.*.js').sort());
+    for (const id of ['410790', '42601', '436644'])
+      assert.ok(planForUrl(root + id + '.0000000000.js', version));
+    assert.equal(planForUrl('https://example.com/assets/async/410790.0000000000.js', version), undefined);
+  }
+  assert.ok(planForUrl(reused, '26.1106.6628.0'));
+  assert.ok(interceptionPatterns('26.1106.6628.0').some(pattern => pattern.urlPattern === root + '596785.*.js'));
+});
+
+for (const chunk of ['728869.ecb810e6fa.js', '898327.ac6199d03c.js', '436644.0a9febfab8.js'])
 test(`${chunk}: summary route and composer are patched atomically without losing the null guard`, () => {
   const plan = planForUrl('app://-/assets/async/' + chunk);
   const route = 'return t!=null&&(e.canInteract?(0,h.openLocalConversationBackgroundAgent)(t,{backgroundAgent:e,hostId:f}):(0,p.openLocalConversationSubagentsPanel)(t,{hostId:f,parentConversationId:g,selectedConversationId:e.conversationId,selectedDisplayName:e.displayName}))';
@@ -55,6 +72,7 @@ for (const [chunk, summaryChunk] of [
   ['933709.8f58879da2.js', '728869.ecb810e6fa.js'],
   ['808229.99ba78abf5.js', '728869.ecb810e6fa.js'],
   ['548889.fb0b8513ff.js', '898327.ac6199d03c.js'],
+  ['410790.b622de78be.js', '436644.0a9febfab8.js'],
 ])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;

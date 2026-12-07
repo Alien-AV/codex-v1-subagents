@@ -23,6 +23,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1117.4957.0',
   '26.1120.6357.0',
   '26.1123.13983.0',
+  '26.1201.5006.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -184,6 +185,8 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '410790': ['legacyThreadRoute'],
+  '436644': ['summaryThreadRoute', 'interactiveSubagent'],
   '548889': ['legacyThreadRoute'],
   '898327': ['summaryThreadRoute', 'interactiveSubagent'],
   '808229': ['legacyThreadRoute'],
@@ -217,13 +220,26 @@ const summaryRoute = {
   replacement: groups => groups.open,
 };
 
-function planForUrl(url) {
+function chunksForVersion(version) {
+  // 26.1201 reuses older chunk IDs for unrelated modules. Do not intercept them.
+  if (version && version.localeCompare('26.1201.5006.0', 'en', { numeric: true }) >= 0)
+    return Object.fromEntries(['410790', '42601', '436644'].map(id => [id, numberedChunks[id]]));
+  return numberedChunks;
+}
+
+function interceptionPatterns(version) {
+  const urls = Object.values(PATCHES).flatMap(patch => patch.urlPatterns)
+    .concat(Object.keys(chunksForVersion(version)).map(id => asyncAssetRoot + id + '.*.js'));
+  return urls.map(urlPattern => ({ urlPattern, resourceType: 'Script', requestStage: 'Response' }));
+}
+
+function planForUrl(url, version) {
   if (url.startsWith(asyncAssetRoot)) {
     const id = /^(\d+)\.[a-f\d]{10}\.js$/.exec(url.slice(asyncAssetRoot.length))?.[1];
-    const names = numberedChunks[id];
+    const names = chunksForVersion(version)[id];
     if (names) return {
       names, strict: true, mirror: id === '27319',
-      copyId: id === '42601' || id === '728869' || id === '898327' ? id : undefined,
+      copyId: ['42601', '728869', '898327', '436644'].includes(id) ? id : undefined,
     };
   }
   const match = patchForUrl(url);
@@ -251,7 +267,7 @@ function recordPatchedResponse(session, url, plan, { validateOnly = false } = {}
       throw new Error(name + ': unexpected duplicate hook in ' + previousUrl + ' and ' + url);
     // Only explicitly identified copies may coexist.
     for (const [otherSlot] of session.patchUrls) {
-      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869|898327):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
+      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869|898327|436644):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
         throw new Error(name + ': unexpected mixture of renderer layouts');
     }
   }
@@ -380,7 +396,7 @@ async function main({ executable, logPath = path.join(__dirname, 'runtime-patch.
 
   async function patchPausedResponse(message) {
     const url = message.params.request?.url || '';
-    const plan = planForUrl(url);
+    const plan = planForUrl(url, packageVersion);
     if (!plan) {
       await cdp.send('Fetch.continueRequest', { requestId: message.params.requestId }, message.sessionId);
       return;
@@ -444,13 +460,7 @@ async function main({ executable, logPath = path.join(__dirname, 'runtime-patch.
     const preparation = (async () => {
       targetSessions.set(targetInfo.targetId, sessionId);
       sessions.set(sessionId, { targetId: targetInfo.targetId, patches: new Set(), patchUrls: new Map() });
-      const urls = Object.values(PATCHES).flatMap(patch => patch.urlPatterns)
-        .concat(Object.keys(numberedChunks).map(id => asyncAssetRoot + id + '.*.js'));
-      const patterns = urls.map(urlPattern => ({
-        urlPattern,
-        resourceType: 'Script',
-        requestStage: 'Response',
-      }));
+      const patterns = interceptionPatterns(packageVersion);
       try {
         await cdp.send('Fetch.enable', { patterns }, sessionId);
         log(`Intercepting renderer target ${targetInfo.targetId}`);
@@ -597,6 +607,7 @@ module.exports = {
   packageVersionFromExecutable,
   patchForUrl,
   planForUrl,
+  interceptionPatterns,
   rewriteResponse,
   recordPatchedResponse,
 };
