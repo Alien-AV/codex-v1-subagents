@@ -27,17 +27,22 @@ const {
   interceptionPatterns,
 } = require('./runtime-patch.cjs');
 
-test('26.1201 ignores reused old chunk IDs in both interception and patch selection', () => {
+test('selects only the matching route and composer chunks for each December build', () => {
   const root = 'app://-/assets/async/';
   const reused = root + '596785.5dae3a40a5.js';
-  for (const version of ['26.1201.5006.0', '26.1202.1.0']) {
+  for (const [version, route] of [
+    ['26.1201.5006.0', '410790'], ['26.1209.4106.0', '410790'],
+    ['26.1209.4107.0', '398180'], ['26.1210.1.0', '398180'],
+  ]) {
     assert.equal(planForUrl(reused, version), undefined);
+    const other = route === '410790' ? '398180' : '410790';
+    assert.equal(planForUrl(root + other + '.0000000000.js', version), undefined);
     const patterns = interceptionPatterns(version).map(pattern => pattern.urlPattern);
     assert.deepEqual(patterns.filter(pattern => /^app:\/\/-\/assets\/async\/\d/.test(pattern)).sort(),
-      ['410790', '42601', '436644'].map(id => root + id + '.*.js').sort());
-    for (const id of ['410790', '42601', '436644'])
+      [route, '42601', '436644'].map(id => root + id + '.*.js').sort());
+    for (const id of [route, '42601', '436644'])
       assert.ok(planForUrl(root + id + '.0000000000.js', version));
-    assert.equal(planForUrl('https://example.com/assets/async/410790.0000000000.js', version), undefined);
+    assert.equal(planForUrl('https://example.com/assets/async/' + route + '.0000000000.js', version), undefined);
   }
   assert.ok(planForUrl(reused, '26.1106.6628.0'));
   assert.ok(interceptionPatterns('26.1106.6628.0').some(pattern => pattern.urlPattern === root + '596785.*.js'));
@@ -73,6 +78,7 @@ for (const [chunk, summaryChunk] of [
   ['808229.99ba78abf5.js', '728869.ecb810e6fa.js'],
   ['548889.fb0b8513ff.js', '898327.ac6199d03c.js'],
   ['410790.b622de78be.js', '436644.0a9febfab8.js'],
+  ['398180.3d596cf765.js', '436644.6e3dde1a41.js'],
 ])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;
