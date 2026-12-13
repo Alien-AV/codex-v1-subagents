@@ -27,11 +27,9 @@ if (-not $package) {
     throw 'The OpenAI.Codex Windows package is not installed.'
 }
 $codexExe = Join-Path $package.InstallLocation 'app\ChatGPT.exe'
-$codexCli = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin') -Filter 'codex.exe' -File -Recurse -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending |
-    Select-Object -ExpandProperty FullName -First 1
-if (-not $codexCli) {
-    throw 'The Codex CLI runtime was not found. Launch normal Codex once, let it finish loading, quit it, and retry.'
+$codexCli = Join-Path $package.InstallLocation 'app\resources\codex.exe'
+if (-not (Test-Path -LiteralPath $codexCli -PathType Leaf)) {
+    throw "Couldn't find the Codex CLI bundled with $($package.PackageFullName) at $codexCli. Repair or update Codex and retry."
 }
 $pathNode = Get-Command node -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
 $nodeCandidates = @(

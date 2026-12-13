@@ -102,9 +102,10 @@ checking the code inside each before applying changes. Split bundles are ready
 only after both the main route and a composer have been rewritten.
 Existing renderers are reloaded once through the same interceptor.
 
-For the backend, the launcher copies Codex's current full model catalog to a
-unique launch directory under `%LOCALAPPDATA%\CodexV1Subagents\runtime` and
-changes only catalog entries whose `multi_agent_version` is `v2` to `v1`.
+At each launch, the launcher reads the model catalog using the CLI bundled
+with the same Codex desktop package. It saves a copy in a unique directory
+under `%LOCALAPPDATA%\CodexV1Subagents\runtime`, changing only
+`multi_agent_version` from `v2` to `v1` where applicable.
 
 During startup it transactionally adds or replaces these `config.toml` values:
 

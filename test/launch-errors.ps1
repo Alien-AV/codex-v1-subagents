@@ -73,6 +73,23 @@ try {
     $ErrorActionPreference = 'Stop'
     $report = [IO.File]::ReadAllText($env:CODEX_V1_ERROR_FILE)
     if ($autoExit -eq 0 -or $report -notmatch 'Could not download or run' -or $report -notmatch 'Check your internet connection' -or $report -notmatch 'restoration was not checked') { throw 'Missing npm-failure guidance' }
+    # A missing bundled CLI must stop launch, even if a cached CLI is present.
+    $cachedBin = Join-Path $directory 'OpenAI\Codex\bin\old'
+    New-Item -ItemType Directory -Path $cachedBin -Force | Out-Null
+    New-Item -ItemType File -Path (Join-Path $cachedBin 'codex.exe') | Out-Null
+    $command = @"
+`$env:LOCALAPPDATA = `$env:CODEX_HOME
+function Get-Process {}
+function Get-AppxPackage { [pscustomobject]@{ InstallLocation = `$env:CODEX_HOME; PackageFullName = 'TestPackage'; Version = '1.0' } }
+& '$launch' -LogFile '$escapedLog'
+"@
+    $ErrorActionPreference = 'Continue'
+    & $powershell -NoProfile -Command $command 2>$null
+    $preflightExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $report = [IO.File]::ReadAllText($env:CODEX_V1_ERROR_FILE)
+    $expectedCli = Join-Path $directory 'app\resources\codex.exe'
+    if ($preflightExit -ne 1 -or -not $report.Contains($expectedCli) -or $report -notmatch 'TestPackage') { throw 'Expected the CLI from the selected desktop package' }
     Write-Output 'Launch error messages and generated shortcut failure path passed.'
 } finally {
     $env:CODEX_HOME = $previousConfigHome
