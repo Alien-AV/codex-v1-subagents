@@ -25,6 +25,8 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1123.13983.0',
   '26.1201.5006.0',
   '26.1209.4107.0',
+  '26.1209.5187.0',
+  '26.1212.2500.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -186,6 +188,7 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '568254': ['legacyThreadRoute'],
   '398180': ['legacyThreadRoute'],
   '410790': ['legacyThreadRoute'],
   '436644': ['summaryThreadRoute', 'interactiveSubagent'],
@@ -201,23 +204,30 @@ const numberedChunks = {
   '953502': ['legacyThreadRoute', 'interactiveSubagent'],
   '27319': ['interactiveSubagent'],
 };
+function rendererMethod(name) {
+  const method = IDENTIFIER + '\\.' + name;
+  return '(?:\\(0,' + method + '\\)|' + method + ')';
+}
+const openPanel = rendererMethod('openLocalConversationSubagentsPanel');
+const openAgent = rendererMethod('openLocalConversationBackgroundAgent');
+
 const rspackRoute = {
   displayName: 'subagent full-tab route',
   sourcePattern: new RegExp(
-    'if\\(!(?<agent>' + IDENTIFIER + ')\\.canInteract\\)return void\\(0,' + IDENTIFIER
-    + '\\.openLocalConversationSubagentsPanel\\)\\((?<tabs>' + IDENTIFIER + '),\\{hostId:(?<host>' + IDENTIFIER
+    'if\\(!(?<agent>' + IDENTIFIER + ')\\.canInteract\\)return void\\b ?' + openPanel
+    + '\\((?<tabs>' + IDENTIFIER + '),\\{hostId:(?<host>' + IDENTIFIER
     + '),parentConversationId:' + IDENTIFIER + ',selectedConversationId:\\k<agent>\\.conversationId,selectedDisplayName:\\k<agent>\\.displayName\\}\\);'
-    + '(?<open>\\(0,' + IDENTIFIER + '\\.openLocalConversationBackgroundAgent\\)\\(\\k<tabs>,\\{backgroundAgent:\\k<agent>,hostId:\\k<host>\\}\\))', 'g'),
+    + '(?<open>' + openAgent + '\\(\\k<tabs>,\\{backgroundAgent:\\k<agent>,hostId:\\k<host>\\}\\))', 'g'),
   replacement: groups => groups.open,
 };
 
 const summaryRoute = {
   displayName: 'summary-view subagent full-tab route',
   sourcePattern: new RegExp(
-    '(?<agent>' + IDENTIFIER + ')\\.canInteract\\?(?<open>\\(0,' + IDENTIFIER
-    + '\\.openLocalConversationBackgroundAgent\\)\\((?<tabs>' + IDENTIFIER
+    '(?<agent>' + IDENTIFIER + ')\\.canInteract\\?(?<open>' + openAgent
+    + '\\((?<tabs>' + IDENTIFIER
     + '),\\{backgroundAgent:\\k<agent>,hostId:(?<host>' + IDENTIFIER + ')\\}\\))'
-    + ':\\(0,' + IDENTIFIER + '\\.openLocalConversationSubagentsPanel\\)\\(\\k<tabs>,\\{hostId:\\k<host>,parentConversationId:'
+    + ':' + openPanel + '\\(\\k<tabs>,\\{hostId:\\k<host>,parentConversationId:'
     + IDENTIFIER + ',selectedConversationId:\\k<agent>\\.conversationId,selectedDisplayName:\\k<agent>\\.displayName\\}\\)', 'g'),
   replacement: groups => groups.open,
 };
@@ -225,7 +235,8 @@ const summaryRoute = {
 function chunksForVersion(version) {
   // 26.1201 reuses older chunk IDs for unrelated modules. Do not intercept them.
   if (version && version.localeCompare('26.1201.5006.0', 'en', { numeric: true }) >= 0) {
-    const route = version.localeCompare('26.1209.4107.0', 'en', { numeric: true }) >= 0 ? '398180' : '410790';
+    const route = version.localeCompare('26.1212.2500.0', 'en', { numeric: true }) >= 0 ? '568254'
+      : version.localeCompare('26.1209.4107.0', 'en', { numeric: true }) >= 0 ? '398180' : '410790';
     return Object.fromEntries([route, '42601', '436644'].map(id => [id, numberedChunks[id]]));
   }
   return numberedChunks;

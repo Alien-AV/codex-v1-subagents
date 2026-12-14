@@ -33,10 +33,11 @@ test('selects only the matching route and composer chunks for each December buil
   for (const [version, route] of [
     ['26.1201.5006.0', '410790'], ['26.1209.4106.0', '410790'],
     ['26.1209.4107.0', '398180'], ['26.1210.1.0', '398180'],
+    ['26.1212.2499.0', '398180'], ['26.1212.2500.0', '568254'],
   ]) {
     assert.equal(planForUrl(reused, version), undefined);
-    const other = route === '410790' ? '398180' : '410790';
-    assert.equal(planForUrl(root + other + '.0000000000.js', version), undefined);
+    for (const other of ['410790', '398180', '568254'].filter(id => id !== route))
+      assert.equal(planForUrl(root + other + '.0000000000.js', version), undefined);
     const patterns = interceptionPatterns(version).map(pattern => pattern.urlPattern);
     assert.deepEqual(patterns.filter(pattern => /^app:\/\/-\/assets\/async\/\d/.test(pattern)).sort(),
       [route, '42601', '436644'].map(id => root + id + '.*.js').sort());
@@ -46,6 +47,25 @@ test('selects only the matching route and composer chunks for each December buil
   }
   assert.ok(planForUrl(reused, '26.1106.6628.0'));
   assert.ok(interceptionPatterns('26.1106.6628.0').some(pattern => pattern.urlPattern === root + '596785.*.js'));
+});
+
+test('26.1212 direct calls keep both guards and open the interactive tab from either view', () => {
+  const plan = file => planForUrl('app://-/assets/async/' + file, '26.1212.2500.0');
+  const primary = plan('568254.5f0e206088.js');
+  const summary = plan('436644.aec08047ac.js');
+  const panel = 'tv.openLocalConversationSubagentsPanel(W,{hostId:G,parentConversationId:b,selectedConversationId:e.conversationId,selectedDisplayName:e.displayName})';
+  const open = 'tp.openLocalConversationBackgroundAgent(W,{backgroundAgent:e,hostId:G})';
+  const main = 'if(null!=b){if(!e.canInteract)return void ' + panel + ';' + open + '}';
+  const overview = 'null!=W&&(e.canInteract?' + open + ':' + panel + ')';
+  const tab = 'return {props:{canInteract:n.canInteract,conversationId:n.conversationId}}';
+  assert.equal(rewriteResponse(main, primary).source, 'if(null!=b){' + open + '}');
+  const patchedTab = rewriteResponse(tab, plan('42601.eecb166250.js')).source;
+  assert.equal(patchedTab, tab.replace('n.canInteract', '!0'));
+  assert.equal(rewriteResponse(overview + ';' + tab, summary).source, 'null!=W&&(' + open + ');' + patchedTab);
+  for (const bad of [main.replace('void ', 'void'), main.replace('hostId:G', 'hostId:X'),
+    main.replace('tv.', '(0,tv.'), main.replace('backgroundAgent:e', 'backgroundAgent:x')])
+    assert.throws(() => rewriteResponse(bad, primary), /got 0/);
+  assert.throws(() => rewriteResponse(main + main, primary), /got 2/);
 });
 
 for (const chunk of ['728869.ecb810e6fa.js', '898327.ac6199d03c.js', '436644.0a9febfab8.js'])
@@ -79,6 +99,7 @@ for (const [chunk, summaryChunk] of [
   ['548889.fb0b8513ff.js', '898327.ac6199d03c.js'],
   ['410790.b622de78be.js', '436644.0a9febfab8.js'],
   ['398180.3d596cf765.js', '436644.6e3dde1a41.js'],
+  ['568254.5f0e206088.js', '436644.aec08047ac.js'],
 ])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;
