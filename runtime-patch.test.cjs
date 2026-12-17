@@ -34,9 +34,10 @@ test('selects only the matching route and composer chunks for each December buil
     ['26.1201.5006.0', '410790'], ['26.1209.4106.0', '410790'],
     ['26.1209.4107.0', '398180'], ['26.1210.1.0', '398180'],
     ['26.1212.2499.0', '398180'], ['26.1212.2500.0', '568254'],
+    ['26.1212.5554.0', '568254'], ['26.1212.5555.0', '300888'],
   ]) {
     assert.equal(planForUrl(reused, version), undefined);
-    for (const other of ['410790', '398180', '568254'].filter(id => id !== route))
+    for (const other of ['410790', '398180', '568254', '300888'].filter(id => id !== route))
       assert.equal(planForUrl(root + other + '.0000000000.js', version), undefined);
     const patterns = interceptionPatterns(version).map(pattern => pattern.urlPattern);
     assert.deepEqual(patterns.filter(pattern => /^app:\/\/-\/assets\/async\/\d/.test(pattern)).sort(),
@@ -100,6 +101,7 @@ for (const [chunk, summaryChunk] of [
   ['410790.b622de78be.js', '436644.0a9febfab8.js'],
   ['398180.3d596cf765.js', '436644.6e3dde1a41.js'],
   ['568254.5f0e206088.js', '436644.aec08047ac.js'],
+  ['300888.7535067018.js', '436644.7d3c13fb0f.js'],
 ])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;

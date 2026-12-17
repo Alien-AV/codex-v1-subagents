@@ -27,6 +27,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1209.4107.0',
   '26.1209.5187.0',
   '26.1212.2500.0',
+  '26.1212.5555.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -188,6 +189,7 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '300888': ['legacyThreadRoute'],
   '568254': ['legacyThreadRoute'],
   '398180': ['legacyThreadRoute'],
   '410790': ['legacyThreadRoute'],
@@ -232,14 +234,19 @@ const summaryRoute = {
   replacement: groups => groups.open,
 };
 
+// Newer builds can reuse earlier chunk IDs for unrelated modules.
+const routeVersions = [
+  ['26.1212.5555.0', '300888'],
+  ['26.1212.2500.0', '568254'],
+  ['26.1209.4107.0', '398180'],
+  ['26.1201.5006.0', '410790'],
+];
+
 function chunksForVersion(version) {
-  // 26.1201 reuses older chunk IDs for unrelated modules. Do not intercept them.
-  if (version && version.localeCompare('26.1201.5006.0', 'en', { numeric: true }) >= 0) {
-    const route = version.localeCompare('26.1212.2500.0', 'en', { numeric: true }) >= 0 ? '568254'
-      : version.localeCompare('26.1209.4107.0', 'en', { numeric: true }) >= 0 ? '398180' : '410790';
-    return Object.fromEntries([route, '42601', '436644'].map(id => [id, numberedChunks[id]]));
-  }
-  return numberedChunks;
+  const match = version && routeVersions.find(([minimum]) =>
+    version.localeCompare(minimum, 'en', { numeric: true }) >= 0);
+  if (!match) return numberedChunks;
+  return Object.fromEntries([match[1], '42601', '436644'].map(id => [id, numberedChunks[id]]));
 }
 
 function interceptionPatterns(version) {

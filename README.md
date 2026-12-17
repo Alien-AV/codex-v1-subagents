@@ -144,8 +144,8 @@ Codex window): `& '.\test\package-launch.ps1'`.
 
 ## Compatibility
 
-- UI hooks verified against the installed OpenAI.Codex `26.1212.2500.0` renderer.
-- Previous December builds: `26.1201.5006.0`, `26.1209.4107.0`, `26.1209.5187.0`.
+- UI hooks verified against the installed OpenAI.Codex `26.1212.5555.0` renderer.
+- Previous December builds: `26.1201.5006.0`, `26.1209.4107.0`, `26.1209.5187.0`, `26.1212.2500.0`.
 - UI hooks also verified on `26.825.6671.0`, `26.901.4073.0`,
   `26.901.5003.0`, `26.901.6511.0`, `26.903.8094.0`, `26.924.2738.0`, `26.928.2636.0`, `26.1027.3384.0`, `26.1029.7803.0`, `26.1103.3517.0`, `26.1106.6628.0`, `26.1111.2228.0`, `26.1117.4957.0`, `26.1120.6357.0`, and `26.1123.13983.0`.
 
