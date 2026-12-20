@@ -28,6 +28,7 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1209.5187.0',
   '26.1212.2500.0',
   '26.1212.5555.0',
+  '26.1215.5372.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -189,6 +190,8 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '359005': ['legacyThreadRoute'],
+  '955083': ['summaryThreadRoute', 'interactiveSubagent'],
   '300888': ['legacyThreadRoute'],
   '568254': ['legacyThreadRoute'],
   '398180': ['legacyThreadRoute'],
@@ -235,18 +238,20 @@ const summaryRoute = {
 };
 
 // Newer builds can reuse earlier chunk IDs for unrelated modules.
-const routeVersions = [
-  ['26.1212.5555.0', '300888'],
-  ['26.1212.2500.0', '568254'],
-  ['26.1209.4107.0', '398180'],
-  ['26.1201.5006.0', '410790'],
+const rendererLayouts = [
+  ['26.1215.5372.0', '359005', '955083'],
+  ['26.1212.5555.0', '300888', '436644'],
+  ['26.1212.2500.0', '568254', '436644'],
+  ['26.1209.4107.0', '398180', '436644'],
+  ['26.1201.5006.0', '410790', '436644'],
 ];
 
 function chunksForVersion(version) {
-  const match = version && routeVersions.find(([minimum]) =>
+  const match = version && rendererLayouts.find(([minimum]) =>
     version.localeCompare(minimum, 'en', { numeric: true }) >= 0);
   if (!match) return numberedChunks;
-  return Object.fromEntries([match[1], '42601', '436644'].map(id => [id, numberedChunks[id]]));
+  const [, route, summary] = match;
+  return Object.fromEntries([route, '42601', summary].map(id => [id, numberedChunks[id]]));
 }
 
 function interceptionPatterns(version) {
@@ -261,7 +266,7 @@ function planForUrl(url, version) {
     const names = chunksForVersion(version)[id];
     if (names) return {
       names, strict: true, mirror: id === '27319',
-      copyId: ['42601', '728869', '898327', '436644'].includes(id) ? id : undefined,
+      copyId: id === '42601' || names.includes('summaryThreadRoute') ? id : undefined,
     };
   }
   const match = patchForUrl(url);
@@ -289,7 +294,7 @@ function recordPatchedResponse(session, url, plan, { validateOnly = false } = {}
       throw new Error(name + ': unexpected duplicate hook in ' + previousUrl + ' and ' + url);
     // Only explicitly identified copies may coexist.
     for (const [otherSlot] of session.patchUrls) {
-      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^(42601|728869|898327|436644):/.test(otherSlot) && otherSlot.endsWith(':' + name)))
+      if ((plan.copyId && otherSlot === name) || (!plan.copyId && /^\d+:/.test(otherSlot) && otherSlot.endsWith(':' + name)))
         throw new Error(name + ': unexpected mixture of renderer layouts');
     }
   }
