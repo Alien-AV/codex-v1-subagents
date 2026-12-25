@@ -30,16 +30,18 @@ const {
 test('selects only the matching route and composer chunks for each December build', () => {
   const root = 'app://-/assets/async/';
   const reused = root + '596785.5dae3a40a5.js';
-  for (const [version, route, summary = '436644'] of [
+  for (const [version, route, summary = '436644', composer = '42601'] of [
     ['26.1201.5006.0', '410790'], ['26.1209.4106.0', '410790'],
     ['26.1209.4107.0', '398180'], ['26.1210.1.0', '398180'],
     ['26.1212.2499.0', '398180'], ['26.1212.2500.0', '568254'],
     ['26.1212.5554.0', '568254'], ['26.1212.5555.0', '300888'],
     ['26.1215.5371.0', '300888'], ['26.1215.5372.0', '359005', '955083'],
+    ['26.1218.6709.0', '359005', '955083'], ['26.1218.6710.0', '465127', '302767', '812131'],
   ]) {
     assert.equal(planForUrl(reused, version), undefined);
-    const expected = [route, '42601', summary];
-    for (const other of ['410790', '398180', '568254', '300888', '359005', '436644', '955083'].filter(id => !expected.includes(id)))
+    const expected = [route, composer, summary];
+    const known = ['410790', '398180', '568254', '300888', '359005', '436644', '955083', '42601', '465127', '302767', '812131'];
+    for (const other of known.filter(id => !expected.includes(id)))
       assert.equal(planForUrl(root + other + '.0000000000.js', version), undefined);
     const patterns = interceptionPatterns(version).map(pattern => pattern.urlPattern);
     assert.deepEqual(patterns.filter(pattern => /^app:\/\/-\/assets\/async\/\d/.test(pattern)).sort(),
@@ -96,7 +98,7 @@ test(`${chunk}: summary route and composer are patched atomically without losing
   assert.throws(() => rewriteResponse(source + composer, plan), /got 2/);
 });
 
-for (const [chunk, summaryChunk] of [
+for (const [chunk, summaryChunk, composerChunk = '42601.25a9d1e0cf.js'] of [
   ['933709.8f58879da2.js', '728869.ecb810e6fa.js'],
   ['808229.99ba78abf5.js', '728869.ecb810e6fa.js'],
   ['548889.fb0b8513ff.js', '898327.ac6199d03c.js'],
@@ -105,10 +107,11 @@ for (const [chunk, summaryChunk] of [
   ['568254.5f0e206088.js', '436644.aec08047ac.js'],
   ['300888.7535067018.js', '436644.7d3c13fb0f.js'],
   ['359005.80a43c0241.js', '955083.29c461c0fb.js'],
+  ['465127.94d676d908.js', '302767.e3213eb01e.js', '812131.1107d06ca1.js'],
 ])
 test(`${chunk}: split chunks require the main route and accept only the two known composer copies`, () => {
   const primary = 'app://-/assets/async/' + chunk;
-  const composer = 'app://-/assets/async/42601.25a9d1e0cf.js';
+  const composer = 'app://-/assets/async/' + composerChunk;
   const summary = 'app://-/assets/async/' + summaryChunk;
   for (const order of [[primary,composer,summary], [summary,composer,primary], [composer,primary,summary], [primary,summary,composer]]) {
     const session = {patches:new Set(), patchUrls:new Map()};
@@ -117,7 +120,7 @@ test(`${chunk}: split chunks require the main route and accept only the two know
       assert.equal(session.patches.has('summaryThreadRoute'), false);
     }
     assert.equal(session.patches.size, 2);
-    assert.throws(() => recordPatchedResponse(session,composer.replace('25a9d1e0cf','0000000000'),planForUrl(composer)), /unexpected duplicate/);
+    assert.throws(() => recordPatchedResponse(session,composer.replace(/[a-f\d]{10}\.js$/, '0000000000.js'),planForUrl(composer)), /unexpected duplicate/);
     const old = 'app://-/assets/async/669098.ac02d6f910.js';
     assert.throws(() => recordPatchedResponse(session,old,planForUrl(old)), /unexpected/);
   }

@@ -29,6 +29,9 @@ const TESTED_CODEX_VERSIONS = Object.freeze([
   '26.1212.2500.0',
   '26.1212.5555.0',
   '26.1215.5372.0',
+  '26.1215.8310.0',
+  '26.1215.9514.0',
+  '26.1218.6710.0',
 ]);
 const HOOK_BASELINE_VERSION = TESTED_CODEX_VERSIONS.at(-1);
 
@@ -190,6 +193,9 @@ function patchForUrl(url) {
 // conversation route and a composer, never just the summary-view route.
 const asyncAssetRoot = 'app://-/assets/async/';
 const numberedChunks = {
+  '465127': ['legacyThreadRoute'],
+  '302767': ['summaryThreadRoute', 'interactiveSubagent'],
+  '812131': ['interactiveSubagent'],
   '359005': ['legacyThreadRoute'],
   '955083': ['summaryThreadRoute', 'interactiveSubagent'],
   '300888': ['legacyThreadRoute'],
@@ -239,19 +245,20 @@ const summaryRoute = {
 
 // Newer builds can reuse earlier chunk IDs for unrelated modules.
 const rendererLayouts = [
-  ['26.1215.5372.0', '359005', '955083'],
-  ['26.1212.5555.0', '300888', '436644'],
-  ['26.1212.2500.0', '568254', '436644'],
-  ['26.1209.4107.0', '398180', '436644'],
-  ['26.1201.5006.0', '410790', '436644'],
+  // Minimum version, main route, summary view, standalone composer.
+  ['26.1218.6710.0', '465127', '302767', '812131'],
+  ['26.1215.5372.0', '359005', '955083', '42601'],
+  ['26.1212.5555.0', '300888', '436644', '42601'],
+  ['26.1212.2500.0', '568254', '436644', '42601'],
+  ['26.1209.4107.0', '398180', '436644', '42601'],
+  ['26.1201.5006.0', '410790', '436644', '42601'],
 ];
 
 function chunksForVersion(version) {
   const match = version && rendererLayouts.find(([minimum]) =>
     version.localeCompare(minimum, 'en', { numeric: true }) >= 0);
   if (!match) return numberedChunks;
-  const [, route, summary] = match;
-  return Object.fromEntries([route, '42601', summary].map(id => [id, numberedChunks[id]]));
+  return Object.fromEntries(match.slice(1).map(id => [id, numberedChunks[id]]));
 }
 
 function interceptionPatterns(version) {
@@ -266,7 +273,7 @@ function planForUrl(url, version) {
     const names = chunksForVersion(version)[id];
     if (names) return {
       names, strict: true, mirror: id === '27319',
-      copyId: id === '42601' || names.includes('summaryThreadRoute') ? id : undefined,
+      copyId: id !== '27319' && names.includes('interactiveSubagent') && !names.includes('legacyThreadRoute') ? id : undefined,
     };
   }
   const match = patchForUrl(url);
